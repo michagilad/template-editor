@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Gallery Template Editor</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+         margin: 0; padding: 24px; background: #f5f6f8; color: #111827; }
+  h1 { font-size: 22px; margin: 0 0 16px; }
+  h2 { font-size: 16px; margin: 16px 0 8px; color: #374151; }
+  h3 { font-size: 14px; margin: 12px 0 6px; color: #4b5563; text-transform: uppercase; letter-spacing: 0.04em; }
+  h4 { font-size: 14px; margin: 0 0 4px; color: #111827; }
+  .wrap { max-width: 1200px; margin: 0 auto; }
+  .card { background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; padding: 16px; margin: 0 0 16px; }
+  .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  input[type=text] { padding: 6px 10px; border: 1px solid #d1d5db; border-radius: 4px;
+                     font-size: 13px; flex: 1; min-width: 0; }
+  textarea { width: 100%; min-height: 220px; padding: 10px; border: 1px solid #d1d5db;
+             border-radius: 4px; font-family: ui-monospace, "SF Mono", Menlo, monospace;
+             font-size: 12px; resize: vertical; }
+  button { padding: 6px 14px; background: #111827; color: white; border: none;
+           border-radius: 4px; cursor: pointer; font-size: 13px; }
+  button:hover { background: #1f2937; }
+  button.secondary { background: #fff; color: #111827; border: 1px solid #d1d5db; }
+  button.secondary:hover { background: #f9fafb; }
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid #e5e7eb; margin-bottom: 16px; }
+  .tab { padding: 8px 14px; background: transparent; border: none; border-bottom: 2px solid transparent;
+         cursor: pointer; font-size: 13px; color: #6b7280; }
+  .tab.active { color: #111827; border-bottom-color: #111827; font-weight: 600; }
+  code { background: #f3f4f6; padding: 1px 6px; border-radius: 3px; font-size: 12px;
+         font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+  .small { font-size: 12px; color: #6b7280; }
+  .muted { color: #9ca3af; font-style: italic; }
+  .module-row { display: grid; grid-template-columns: 110px 1fr; gap: 12px; align-items: center;
+                padding: 4px 0; }
+  .question-block { border: 1px solid #e5e7eb; border-radius: 6px; padding: 12px; margin: 10px 0;
+                    background: #fafafa; }
+  .question-block .q-text { font-size: 14px; font-weight: 600; color: #111827; }
+  .question-block .q-meta { font-size: 11px; color: #9ca3af; margin: 2px 0 8px; }
+  .item-section { margin: 8px 0; padding: 8px; background: #fff; border-radius: 4px;
+                  border: 1px solid #f3f4f6; }
+  .item-section h5 { font-size: 11px; color: #6b7280; margin: 0 0 4px; text-transform: uppercase;
+                     letter-spacing: 0.04em; font-weight: 600; }
+  .checkbox-row { display: flex; align-items: center; gap: 8px; padding: 3px 0; font-size: 13px; }
+  .checkbox-row input[type=checkbox] { margin: 0; }
+  .checkbox-row code { font-size: 11px; }
+  .label-edit { display: grid; grid-template-columns: 110px 1fr; gap: 12px; align-items: center;
+                padding: 3px 0; }
+  .label-edit input { font-size: 13px; }
+  .pill { display: inline-block; padding: 1px 8px; background: #ede9fe; color: #5b21b6;
+          border-radius: 999px; font-size: 11px; }
+  .toolbar { display: flex; gap: 8px; margin-top: 8px; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 900px) { .grid-2 { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Gallery Template Editor</h1>
+
+  <div class="card">
+    <h2>Input JSON</h2>
+    <textarea id="input" spellcheck="false"></textarea>
+    <div class="toolbar">
+      <button onclick="loadFromInput()">Load →</button>
+      <button class="secondary" onclick="loadDefault()">Reset to default</button>
+    </div>
+    <p class="small" id="loadStatus"></p>
+  </div>
+
+  <div id="editor"></div>
+
+  <div class="card">
+    <h2>Output JSON</h2>
+    <textarea id="output" readonly spellcheck="false"></textarea>
+    <div class="toolbar">
+      <button onclick="copyOutput()">Copy</button>
+      <button class="secondary" onclick="downloadOutput()">Download</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// Known DB question texts. Edit if your DB has different texts.
+const QUESTION_TEXTS = {
+  '69f720d6275e31fd83ccc0b7': 'How does it perform in real-world use?',
+  '69f720d6275e31fd83ccc0c3': 'What does it look like from every angle?',
+  '69f720d6275e31fd83ccc0cf': 'Does it have special features that differentiate it?',
+  '69f720d6275e31fd83ccc0e5': 'What are the key specs?',
+  '69f720d6275e31fd83ccc0f3': 'What ports, buttons, and controls does it have?',
+  '69f720d6275e31fd83ccc104': "What's in the box?",
+  '69f720d6275e31fd83ccc113': 'What does it connect to, and is it compatible with my existing stuff?',
+  '69f720d6275e31fd83ccc120': "How's battery life, warranty, and software/app support?"
+};
+
+// Default starting JSON (current state of tpl-consumer-electronics-v1.json)
+const DEFAULT_JSON = {"structure": {"items": [{"id": "intro", "type": "intro", "name": "Intro", "label": "Intro", "modules": [{"id": "intro1", "type": "unknownModule", "required": true, "name": "Intro"}]}, {"id": "see-product", "type": "gallery", "name": "See product", "label": "See product", "modules": [{"id": "action1", "type": "videoModule", "required": true, "name": "Action 1"}, {"id": "action2", "type": "videoModule", "required": false, "name": "Action 2"}, {"id": "action3", "type": "videoModule", "required": false, "name": "Action 3"}, {"id": "360", "type": "videoModule", "required": true, "name": "360\u00b0"}]}, {"id": "features", "type": "gallery", "name": "Features", "label": "Features", "modules": [{"id": "feature1", "type": "videoModule", "required": true, "name": "Feature 1"}, {"id": "feature2", "type": "videoModule", "required": true, "name": "Feature 2"}, {"id": "feature3", "type": "videoModule", "required": true, "name": "Feature 3"}, {"id": "feature4", "type": "videoModule", "required": false, "name": "Feature 4"}, {"id": "feature5", "type": "videoModule", "required": false, "name": "Feature 5"}, {"id": "feature6", "type": "videoModule", "required": false, "name": "Feature 6"}, {"id": "piececount", "type": "imageModule", "required": false, "name": "Piece Count"}]}, {"id": "dimensions", "type": "gallery", "name": "Dimensions", "label": "Dimensions", "modules": [{"id": "dims", "type": "imageModule", "required": false, "name": "Dimensions"}]}]}, "questions": [{"questionId": "69f720d6275e31fd83ccc0b7", "itemId": "see-product", "moduleIds": ["action1", "action2", "action3"]}, {"questionId": "69f720d6275e31fd83ccc0c3", "itemId": "see-product", "moduleIds": ["360"]}, {"questionId": "69f720d6275e31fd83ccc0cf", "itemId": "features", "moduleIds": ["feature1", "feature2", "feature6"]}, {"questionId": "69f720d6275e31fd83ccc0e5", "itemId": "features", "moduleIds": ["action2", "feature3", "feature4", "feature5", "feature6"]}, {"questionId": "69f720d6275e31fd83ccc0f3", "itemId": "features", "moduleIds": ["action1", "action3", "feature1"]}, {"questionId": "69f720d6275e31fd83ccc113", "itemId": "features", "moduleIds": ["feature4", "feature5", "feature6"]}, {"questionId": "69f720d6275e31fd83ccc120", "itemId": "features", "moduleIds": ["feature2", "feature3"]}, {"questionId": "69f720d6275e31fd83ccc104", "itemId": "features", "moduleIds": ["feature6", "piececount"]}], "examples": [{"id": "ex-keyboard", "label": "Keyboards", "ekoProjectId": "Aw9gQ5JLk8", "introBlockId": "QAEhNi", "galleryBlockId": "tCbErO", "modules": [{"moduleId": "360", "label": "360\u00b0 view", "blockKind": "gallery", "itemIndex": 0, "moduleIndex": 3}, {"moduleId": "intro1", "label": "Product intro", "blockKind": "intro"}, {"moduleId": "action1", "label": "RGB lighting customization", "blockKind": "gallery", "itemIndex": 0, "moduleIndex": 0}, {"moduleId": "action2", "label": "Magnetic wrist rest", "blockKind": "gallery", "itemIndex": 0, "moduleIndex": 1}, {"moduleId": "action3", "label": "Adjustable feet", "blockKind": "gallery", "itemIndex": 0, "moduleIndex": 2}, {"moduleId": "feature1", "label": "Rapid Tap red switches", "blockKind": "gallery", "itemIndex": 1, "moduleIndex": 0}, {"moduleId": "feature2", "label": "OLED Smart Display", "blockKind": "gallery", "itemIndex": 1, "moduleIndex": 1}, {"moduleId": "feature3", "label": "16.8M-color RGB lighting", "blockKind": "gallery", "itemIndex": 1, "moduleIndex": 2}, {"moduleId": "feature4", "label": "Aircraft-grade aluminum chassis", "blockKind": "gallery", "itemIndex": 1, "moduleIndex": 3}, {"moduleId": "feature5", "label": "Magnetic wrist rest", "blockKind": "gallery", "itemIndex": 1, "moduleIndex": 4}, {"moduleId": "feature6", "label": "USB passthrough port", "blockKind": "gallery", "itemIndex": 1, "moduleIndex": 5}, {"moduleId": "piececount", "label": "Keyboard, wrist rest, USB cable", "blockKind": "gallery", "itemIndex": 1, "moduleIndex": 6}, {"moduleId": "dims", "label": "Product dimensions", "blockKind": "gallery", "itemIndex": 2, "moduleIndex": 0}], "questionAnswers": [{"questionId": "69f720d6275e31fd83ccc0b7", "moduleIds": ["action1", "action2", "action3"]}, {"questionId": "69f720d6275e31fd83ccc0c3", "moduleIds": ["360"]}, {"questionId": "69f720d6275e31fd83ccc0cf", "moduleIds": ["feature1", "feature2"]}, {"questionId": "69f720d6275e31fd83ccc0e5", "moduleIds": ["feature3", "feature4", "feature5"]}, {"questionId": "69f720d6275e31fd83ccc113", "moduleIds": ["feature6"]}, {"questionId": "69f720d6275e31fd83ccc104", "moduleIds": ["piececount"]}]}, {"id": "ex-gaming-headphones", "label": "Headsets", "ekoProjectId": "kt5XXd2pJE", "introBlockId": "uRS4Dk", "galleryBlockId": "DQKA29", "modules": [{"moduleId": "360", "label": "360\u00b0 view", "blockKind": "gallery", "itemIndex": 0, "moduleIndex": 3}, {"moduleId": "intro1", "label": "Product intro", "blockKind": "intro"}, {"moduleId": "action1", "label": "USB-C charging port", "blockKind": "gallery", "itemIndex": 0, "moduleIndex": 0}, {"moduleId": "action2", "label": "Detachable cardioid mic boom", "blockKind": "gallery", "itemIndex": 0, "moduleIndex": 1}, {"moduleId": "action3", "label": "On-headphone controls", "blockKind": "gallery", "itemIndex": 0, "moduleIndex": 2}, {"moduleId": "feature1", "label": "Designed with pro players", "blockKind": "gallery", "itemIndex": 1, "moduleIndex": 0}, {"moduleId": "feature2", "label": "50mm Graphene drivers", "blockKind": "gallery", "itemIndex": 1, "moduleIndex": 1}, {"moduleId": "feature3", "label": "50-hour battery life", "blockKind": "gallery", "itemIndex": 1, "moduleIndex": 2}, {"moduleId": "feature4", "label": "LIGHTSPEED + Bluetooth", "blockKind": "gallery", "itemIndex": 1, "moduleIndex": 3}, {"moduleId": "feature5", "label": "Detachable mic boom", "blockKind": "gallery", "itemIndex": 1, "moduleIndex": 4}, {"moduleId": "feature6", "label": "On-headphone volume / BT controls", "blockKind": "gallery", "itemIndex": 1, "moduleIndex": 5}, {"moduleId": "piececount", "label": "Headset, ear pads, adapter, mic, cables, bag", "blockKind": "gallery", "itemIndex": 1, "moduleIndex": 6}, {"moduleId": "dims", "label": "Product dimensions", "blockKind": "gallery", "itemIndex": 2, "moduleIndex": 0}], "questionAnswers": [{"questionId": "69f720d6275e31fd83ccc0b7", "moduleIds": ["action1"]}, {"questionId": "69f720d6275e31fd83ccc0c3", "moduleIds": ["360"]}, {"questionId": "69f720d6275e31fd83ccc0cf", "moduleIds": ["feature1", "feature2"]}, {"questionId": "69f720d6275e31fd83ccc0e5", "moduleIds": ["action2", "feature5"]}, {"questionId": "69f720d6275e31fd83ccc0f3", "moduleIds": ["action3"]}, {"questionId": "69f720d6275e31fd83ccc113", "moduleIds": ["feature4"]}, {"questionId": "69f720d6275e31fd83ccc120", "moduleIds": ["feature3"]}, {"questionId": "69f720d6275e31fd83ccc104", "moduleIds": ["feature6"]}]}, {"id": "ex-bose-speaker", "label": "Portable Bluetooth Speakers", "ekoProjectId": "QOCkzcPH3g", "introBlockId": "PycG5B", "galleryBlockId": "ri11cB", "modules": [{"moduleId": "360", "label": "360\u00b0 view", "blockKind": "gallery", "itemIndex": 0, "moduleIndex": 3}, {"moduleId": "intro1", "label": "Product intro", "blockKind": "intro"}, {"moduleId": "action1", "label": "USB-C charging port", "blockKind": "gallery", "itemIndex": 0, "moduleIndex": 0}, {"moduleId": "action2", "label": "Carrying loop / portability", "blockKind": "gallery", "itemIndex": 0, "moduleIndex": 1}, {"moduleId": "action3", "label": "Compact, bag-friendly form", "blockKind": "gallery", "itemIndex": 0, "moduleIndex": 2}, {"moduleId": "feature1", "label": "Bose app EQ control", "blockKind": "gallery", "itemIndex": 1, "moduleIndex": 0}, {"moduleId": "feature2", "label": "20-hour battery life", "blockKind": "gallery", "itemIndex": 1, "moduleIndex": 1}, {"moduleId": "feature3", "label": "Lightweight + carrying loop", "blockKind": "gallery", "itemIndex": 1, "moduleIndex": 2}, {"moduleId": "feature4", "label": "IP67 dust- and waterproof", "blockKind": "gallery", "itemIndex": 1, "moduleIndex": 3}, {"moduleId": "feature5", "label": "Bose SimpleSync multi-room", "blockKind": "gallery", "itemIndex": 1, "moduleIndex": 4}, {"moduleId": "feature6", "label": "USB-C passthrough charging", "blockKind": "gallery", "itemIndex": 1, "moduleIndex": 5}, {"moduleId": "piececount", "label": "Speaker + USB-C cable", "blockKind": "gallery", "itemIndex": 1, "moduleIndex": 6}, {"moduleId": "dims", "label": "Product dimensions", "blockKind": "gallery", "itemIndex": 2, "moduleIndex": 0}], "questionAnswers": [{"questionId": "69f720d6275e31fd83ccc0b7", "moduleIds": ["action2", "action3"]}, {"questionId": "69f720d6275e31fd83ccc0c3", "moduleIds": ["360"]}, {"questionId": "69f720d6275e31fd83ccc0cf", "moduleIds": ["feature6"]}, {"questionId": "69f720d6275e31fd83ccc0e5", "moduleIds": ["feature4"]}, {"questionId": "69f720d6275e31fd83ccc0f3", "moduleIds": ["action1", "feature1"]}, {"questionId": "69f720d6275e31fd83ccc113", "moduleIds": ["feature5"]}, {"questionId": "69f720d6275e31fd83ccc120", "moduleIds": ["feature2"]}, {"questionId": "69f720d6275e31fd83ccc104", "moduleIds": ["piececount"]}]}]};
+let data = null;
+let activeIdx = 0;
+
+function loadDefault() {
+  document.getElementById('input').value = JSON.stringify(DEFAULT_JSON, null, 2);
+  loadFromInput();
+}
+
+function loadFromInput() {
+  const status = document.getElementById('loadStatus');
+  try {
+    data = JSON.parse(document.getElementById('input').value);
+    activeIdx = 0;
+    render();
+    update();
+    status.textContent = '✓ Loaded';
+    status.style.color = '#059669';
+  } catch (e) {
+    status.textContent = 'Parse error: ' + e.message;
+    status.style.color = '#dc2626';
+  }
+}
+
+function structureModuleOrder() {
+  return data.structure.items.flatMap(it => it.modules.map(m => m.id));
+}
+
+function render() {
+  if (!data) return;
+  const root = document.getElementById('editor');
+
+  const tabs = data.examples.map((ex, i) =>
+    `<button class="tab ${i === activeIdx ? 'active' : ''}" onclick="switchTab(${i})">${escapeHtml(ex.label || '(unnamed)')}</button>`
+  ).join('');
+
+  const ex = data.examples[activeIdx];
+  if (!ex) { root.innerHTML = ''; return; }
+
+  // Map of moduleId → label for this example
+  const labelMap = {};
+  ex.modules.forEach(m => labelMap[m.moduleId] = m.label);
+
+  const labelEdits = ex.modules.map(m => `
+    <div class="label-edit">
+      <code>${escapeHtml(m.moduleId)}</code>
+      <input type="text" value="${escapeAttr(m.label || '')}"
+             oninput="setModuleLabel('${m.moduleId}', this.value)">
+    </div>
+  `).join('');
+
+  const questionBlocks = data.questions.map(q => {
+    const text = QUESTION_TEXTS[q.questionId] || '(no text mapping)';
+    const qa = ex.questionAnswers.find(a => a.questionId === q.questionId);
+    const answered = qa ? qa.moduleIds : [];
+
+    const items = data.structure.items.map(item => {
+      if (!item.modules.length) return '';
+      const rows = item.modules.map(m => {
+        const checked = answered.includes(m.id) ? 'checked' : '';
+        const lbl = labelMap[m.id] ? escapeHtml(labelMap[m.id]) : '<span class="muted">no label</span>';
+        return `
+          <div class="checkbox-row">
+            <input type="checkbox" id="cb-${q.questionId}-${m.id}" ${checked}
+                   onchange="toggleAnswer('${q.questionId}', '${m.id}', this.checked)">
+            <label for="cb-${q.questionId}-${m.id}">
+              <code>${escapeHtml(m.id)}</code> ${lbl}
+            </label>
+          </div>`;
+      }).join('');
+      return `
+        <div class="item-section">
+          <h5>${escapeHtml(item.label || item.name || item.id)}</h5>
+          ${rows}
+        </div>`;
+    }).join('');
+
+    return `
+      <div class="question-block">
+        <div class="q-text">${escapeHtml(text)}</div>
+        <div class="q-meta">
+          <code>${escapeHtml(q.questionId)}</code>
+          <span class="pill">itemId: ${escapeHtml(q.itemId)}</span>
+        </div>
+        ${items}
+      </div>`;
+  }).join('');
+
+  root.innerHTML = `
+    <div class="card">
+      <div class="tabs">${tabs}</div>
+
+      <div class="row" style="margin-bottom: 16px;">
+        <label class="small" style="min-width: 110px;">Example label</label>
+        <input type="text" value="${escapeAttr(ex.label || '')}" oninput="setExampleLabel(this.value)">
+        <span class="small">id: <code>${escapeHtml(ex.id)}</code></span>
+      </div>
+
+      <div class="grid-2">
+        <div>
+          <h3>Module labels</h3>
+          ${labelEdits}
+        </div>
+        <div>
+          <h3>Eko project</h3>
+          <div class="label-edit">
+            <span class="small">ekoProjectId</span>
+            <input type="text" value="${escapeAttr(ex.ekoProjectId || '')}" oninput="setExampleField('ekoProjectId', this.value)">
+          </div>
+          <div class="label-edit">
+            <span class="small">introBlockId</span>
+            <input type="text" value="${escapeAttr(ex.introBlockId || '')}" oninput="setExampleField('introBlockId', this.value)">
+          </div>
+          <div class="label-edit">
+            <span class="small">galleryBlockId</span>
+            <input type="text" value="${escapeAttr(ex.galleryBlockId || '')}" oninput="setExampleField('galleryBlockId', this.value)">
+          </div>
+        </div>
+      </div>
+
+      <h3>Questions &amp; answers</h3>
+      <p class="small">Check a box to have this example answer the question with that module. Modules from any item are allowed (cross-item answers).</p>
+      ${questionBlocks}
+    </div>
+  `;
+}
+
+function switchTab(i) {
+  activeIdx = i;
+  render();
+}
+
+function setExampleLabel(v) {
+  data.examples[activeIdx].label = v;
+  // Update tab label without full re-render of question blocks
+  const tabBtn = document.querySelectorAll('.tabs .tab')[activeIdx];
+  if (tabBtn) tabBtn.textContent = v || '(unnamed)';
+  update();
+}
+
+function setExampleField(field, v) {
+  data.examples[activeIdx][field] = v;
+  update();
+}
+
+function setModuleLabel(moduleId, v) {
+  const m = data.examples[activeIdx].modules.find(x => x.moduleId === moduleId);
+  if (m) m.label = v;
+  // Refresh checkbox labels (they show module label)
+  // Light refresh: update text next to checkboxes for this moduleId
+  document.querySelectorAll(`label[for^="cb-"][for$="-${cssEscape(moduleId)}"]`).forEach(lbl => {
+    lbl.innerHTML = `<code>${escapeHtml(moduleId)}</code> ${v ? escapeHtml(v) : '<span class="muted">no label</span>'}`;
+  });
+  update();
+}
+
+function toggleAnswer(questionId, moduleId, checked) {
+  const ex = data.examples[activeIdx];
+  let qa = ex.questionAnswers.find(a => a.questionId === questionId);
+  const order = structureModuleOrder();
+  if (checked) {
+    if (!qa) {
+      qa = { questionId, moduleIds: [moduleId] };
+      // Insert in question-array order
+      const qOrder = data.questions.findIndex(q => q.questionId === questionId);
+      let insertAt = ex.questionAnswers.length;
+      for (let i = 0; i < ex.questionAnswers.length; i++) {
+        const otherOrder = data.questions.findIndex(q => q.questionId === ex.questionAnswers[i].questionId);
+        if (otherOrder > qOrder) { insertAt = i; break; }
+      }
+      ex.questionAnswers.splice(insertAt, 0, qa);
+    } else if (!qa.moduleIds.includes(moduleId)) {
+      qa.moduleIds.push(moduleId);
+      qa.moduleIds.sort((a, b) => order.indexOf(a) - order.indexOf(b));
+    }
+  } else if (qa) {
+    qa.moduleIds = qa.moduleIds.filter(id => id !== moduleId);
+    if (qa.moduleIds.length === 0) {
+      ex.questionAnswers = ex.questionAnswers.filter(a => a.questionId !== questionId);
+    }
+  }
+  update();
+}
+
+function update() {
+  if (!data) return;
+  // Recompute top-level question moduleIds:
+  // start from current top-level set, union with all current example answers.
+  const order = structureModuleOrder();
+  data.questions.forEach(q => {
+    const set = new Set(q.moduleIds);
+    data.examples.forEach(ex => {
+      const qa = ex.questionAnswers.find(a => a.questionId === q.questionId);
+      if (qa) qa.moduleIds.forEach(id => set.add(id));
+    });
+    q.moduleIds = Array.from(set).sort((a, b) => order.indexOf(a) - order.indexOf(b));
+  });
+  document.getElementById('output').value = JSON.stringify(data, null, 2);
+}
+
+function copyOutput() {
+  const ta = document.getElementById('output');
+  ta.select();
+  document.execCommand('copy');
+  ta.blur();
+}
+
+function downloadOutput() {
+  const blob = new Blob([document.getElementById('output').value], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'tpl-consumer-electronics-v1.json';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+function escapeHtml(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function escapeAttr(s) { return escapeHtml(s); }
+function cssEscape(s) { return String(s).replace(/[^a-zA-Z0-9_-]/g, '\\$&'); }
+
+// Initial load
+loadDefault();
+</script>
+</body>
+</html>
